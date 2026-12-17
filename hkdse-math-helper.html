@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>HKDSE 數學 AI 拍照發問助手</title>
+  <style>
+    :root {
+      --primary: #1a73e8;
+      --primary-dark: #1557b0;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #202124;
+      --muted: #5f6368;
+      --border: #dadce0;
+      --success: #188038;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .container { max-width: 520px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 14px; }
+    header h1 { font-size: 1.3rem; margin: 0 0 4px; color: var(--primary); }
+    header p { font-size: 0.82rem; color: var(--muted); margin: 0; }
+    .card { background: var(--card); border-radius: 12px; padding: 15px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+    .step-title { font-weight: 700; font-size: 0.92rem; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .badge { background: var(--primary); color: #fff; font-size: 0.72rem; padding: 2px 7px; border-radius: 99px; }
+    
+    /* 拍照區塊 */
+    .camera-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      border: 2px dashed var(--primary); border-radius: 10px; padding: 16px;
+      background: #f8fbff; color: var(--primary); cursor: pointer; text-align: center;
+    }
+    .camera-btn:active { background: #e8f0fe; }
+    #photoInput { display: none; }
+    #previewBox { display: none; margin-top: 10px; text-align: center; }
+    #previewImg { max-width: 100%; max-height: 200px; border-radius: 8px; border: 1px solid var(--border); }
+    .tip-note { font-size: 0.78rem; color: #b06000; background: #fef7e0; padding: 8px 10px; border-radius: 6px; margin-top: 8px; text-align: left; }
+
+    /* 選項按鈕 */
+    .chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      padding: 6px 11px; border-radius: 18px; font-size: 0.82rem; cursor: pointer; transition: 0.15s;
+    }
+    .chip.active { background: #e8f0fe; border-color: var(--primary); color: var(--primary); font-weight: 600; }
+
+    /* 數學符號鍵盤 */
+    .symbol-bar {
+      display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
+      background: #f8f9fa; padding: 6px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .sym-btn {
+      background: #fff; border: 1px solid #ccc; border-radius: 5px;
+      padding: 5px 9px; font-size: 0.86rem; cursor: pointer; font-family: "Times New Roman", serif;
+      min-width: 34px; text-align: center;
+    }
+    .sym-btn:active { background: #e8f0fe; border-color: var(--primary); }
+
+    textarea {
+      width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 9px;
+      font-size: 0.88rem; resize: vertical; min-height: 64px; margin-top: 8px;
+    }
+
+    /* 預覽指令 */
+    .prompt-box {
+      background: #f1f3f4; border-radius: 8px; padding: 10px; font-size: 0.8rem;
+      color: #3c4043; white-space: pre-wrap; border: 1px solid var(--border); max-height: 135px; overflow-y: auto;
+    }
+
+    /* 行動按鈕 */
+    .btn {
+      display: block; width: 100%; padding: 12px; border: none; border-radius: 10px;
+      font-size: 0.98rem; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; margin-top: 9px;
+    }
+    .btn-copy { background: var(--primary); color: #fff; }
+    .btn-copy.copied { background: var(--success); }
+    .btn-gemini { background: #202124; color: #fff; }
+    .guide { font-size: 0.8rem; color: var(--muted); padding-left: 18px; margin: 8px 0 0; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>📐 HKDSE 數學 AI 拍照發問助手</h1>
+    <p>無需 API・一鍵套用課題模板與指數符號鍵盤</p>
+  </header>
+
+  <!-- 步驟 1：拍照 -->
+  <div class="card">
+    <div class="step-title"><span class="badge">1</span> 拍下數學題目（或選取截圖）</div>
+    <label for="photoInput" class="camera-btn">
+      <span style="font-size: 1.6rem;">📷</span>
+      <span style="font-weight: 600; margin-top: 2px;">點擊開啟相機拍照 / 選取圖片</span>
+      <span style="font-size: 0.75rem; color: var(--muted);">建議橫向拍攝，確保算式與指數清晰</span>
+    </label>
+    <input type="file" id="photoInput" accept="image/*" capture="environment">
+    
+    <div id="previewBox">
+      <img id="previewImg" alt="題目預覽">
+      <div class="tip-note">💡 提示：瀏覽器安全限制無法自動幫你傳圖，請確認照片已存入相簿，稍後在 Gemini 貼上文字後點「+」加入此照片即可。</div>
+    </div>
+  </div>
+
+  <!-- 步驟 2：選擇程度、課題與模式 -->
+  <div class="card">
+    <div class="step-title"><span class="badge">2</span> 課程程度與課題範疇</div>
+    <div class="chip-group" id="levelGroup">
+      <button type="button" class="chip" data-val="初中數學">初中數學</button>
+      <button type="button" class="chip active" data-val="HKDSE 數學（必修部分）">DSE 必修</button>
+      <button type="button" class="chip" data-val="HKDSE 數學延伸部分 (M1)">DSE M1</button>
+      <button type="button" class="chip" data-val="HKDSE 數學延伸部分 (M2)">DSE M2</button>
+    </div>
+
+    <div class="chip-group" id="topicGroup" style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #eee;">
+      <button type="button" class="chip active" data-val="general">代數 / 指數對數</button>
+      <button type="button" class="chip" data-val="geometry">幾何證明 / 圓特性</button>
+      <button type="button" class="chip" data-val="trig">三角學 / 坐標幾何</button>
+      <button type="button" class="chip" data-val="stats">排列組合 / 概率統計</button>
+      <button type="button" class="chip" data-val="calculus">微積分 / 矩陣向量</button>
+    </div>
+
+    <div class="step-title" style="margin-top: 14px;"><span class="badge">3</span> 希望 AI 老師點幫你？</div>
+    <div class="chip-group" id="modeGroup">
+      <button type="button" class="chip active" data-val="hint">💡 只給提示引導</button>
+      <button type="button" class="chip" data-val="check">✍️ 批改手寫步驟</button>
+      <button type="button" class="chip" data-val="full">📝 完整 DSE 步驟</button>
+      <button type="button" class="chip" data-val="similar">🔄 出類似練習題</button>
+    </div>
+
+    <textarea id="extraNote" placeholder="補充問題（選填）：點擊下方符號可直接插入（例如指數、根號、三角符號）..."></textarea>
+    
+    <!-- 常用數學符號鍵盤（含指數） -->
+    <div class="symbol-bar" id="symbolBar">
+      <button type="button" class="sym-btn" data-sym="x²">x²</button>
+      <button type="button" class="sym-btn" data-sym="x³">x³</button>
+      <button type="button" class="sym-btn" data-sym="xⁿ">xⁿ</button>
+      <button type="button" class="sym-btn" data-sym="x⁻¹">x⁻¹</button>
+      <button type="button" class="sym-btn" data-sym="^()">x^()</button>
+      <button type="button" class="sym-btn" data-sym="√()">√</button>
+      <button type="button" class="sym-btn" data-sym="π">π</button>
+      <button type="button" class="sym-btn" data-sym="θ">θ</button>
+      <button type="button" class="sym-btn" data-sym="≤">≤</button>
+      <button type="button" class="sym-btn" data-sym="≥">≥</button>
+      <button type="button" class="sym-btn" data-sym="≠">≠</button>
+      <button type="button" class="sym-btn" data-sym="±">±</button>
+      <button type="button" class="sym-btn" data-sym="∠">∠</button>
+      <button type="button" class="sym-btn" data-sym="△">△</button>
+      <button type="button" class="sym-btn" data-sym="∫">∫</button>
+      <button type="button" class="sym-btn" data-sym="dy/dx">dy/dx</button>
+      <button type="button" class="sym-btn" data-sym="∞">∞</button>
+    </div>
+  </div>
+
+  <!-- 步驟 3：複製與跳轉 -->
+  <div class="card">
+    <div class="step-title"><span class="badge">4</span> 複製指令並前往 Gemini</div>
+    <div class="prompt-box" id="promptPreview"></div>
+
+    <button type="button" class="btn btn-copy" id="copyBtn">📋 一鍵複製上方指令</button>
+    <a href="https://gemini.google.com" target="_blank" rel="noopener" class="btn btn-gemini">🚀 開啟 Google Gemini 貼上發問</a>
+
+    <ol class="guide">
+      <li>點擊上方藍色按鈕<strong>「一鍵複製指令」</strong>。</li>
+      <li>點擊黑色按鈕開啟 <strong>Gemini</strong>（網頁或 App）。</li>
+      <li>在對話框<strong>「貼上文字」</strong>，再點旁邊的 <strong>「+」上傳剛拍的照片</strong>即可！</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+  const photoInput = document.getElementById('photoInput');
+  const previewBox = document.getElementById('previewBox');
+  const previewImg = document.getElementById('previewImg');
+  const extraNote = document.getElementById('extraNote');
+  const promptPreview = document.getElementById('promptPreview');
+  const copyBtn = document.getElementById('copyBtn');
+
+  let selectedLevel = 'HKDSE 數學（必修部分）';
+  let selectedTopic = 'general';
+  let selectedMode = 'hint';
+
+  // 拍照預覽
+  photoInput.addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        previewImg.src = evt.target.result;
+        previewBox.style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+    }
+  });
+
+  // 選項切換
+  function setupChips(groupId, callback) {
+    const buttons = document.querySelectorAll(`#${groupId} .chip`);
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        buttons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        callback(btn.dataset.val);
+        updatePrompt();
+      });
+    });
+  }
+
+  setupChips('levelGroup', val => selectedLevel = val);
+  setupChips('topicGroup', val => selectedTopic = val);
+  setupChips('modeGroup', val => selectedMode = val);
+  extraNote.addEventListener('input', updatePrompt);
+
+  // 插入數學符號（若包含括號則自動將游標置於括號內）
+  document.querySelectorAll('.sym-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sym = btn.dataset.sym;
+      const start = extraNote.selectionStart;
+      const end = extraNote.selectionEnd;
+      const text = extraNote.value;
+      extraNote.value = text.substring(0, start) + sym + text.substring(end);
+      extraNote.focus();
+      const cursorOffset = sym.endsWith('()') ? sym.length - 1 : sym.length;
+      extraNote.selectionStart = extraNote.selectionEnd = start + cursorOffset;
+      updatePrompt();
+    });
+  });
+
+  // 動態生成 Prompt
+  function updatePrompt() {
+    let topicInstruction = '';
+    if (selectedTopic === 'general') {
+      topicInstruction = '【課題特別要求】：若是代數、指數定律（Laws of Indices）或對數（Logarithms）題目，請清晰展示化簡過程及底數轉換步驟，並將最終答案以正指數表示（如題目要求）。';
+    } else if (selectedTopic === 'geometry') {
+      topicInstruction = '【課題特別要求】：這是幾何證明或圓特性題目，請務必按照 HKDSE 標準在每一步推論後括號註明正確的幾何理由（Reason，例如：同弓形內的圓周角 / ∠s in the same segment）。';
+    } else if (selectedTopic === 'trig') {
+      topicInstruction = '【課題特別要求】：注意角度單位（度 degree 或弧度 radian），若有三角方程請留意象限（CAST）與通解範圍。';
+    } else if (selectedTopic === 'stats') {
+      topicInstruction = '【課題特別要求】：請清晰區分排列（nPr）與組合（nCr），並用樹形圖或分類討論邏輯解釋事件互斥或獨立性。';
+    } else if (selectedTopic === 'calculus') {
+      topicInstruction = '【課題特別要求】：這是微積分/代數延伸題目，請嚴謹檢查求導法則、不定積分常數 +C、定積分代換上下限或矩陣乘法順序。';
+    }
+
+    let modeInstruction = '';
+    if (selectedMode === 'hint') {
+      modeInstruction = '【教學模式 - 蘇格拉底引導】：切勿直接給出最終答案或完整算式！請先拆解題目已知條件，提示應該運用哪條公式或定理，並只給出「第一步」的思考引導，讓我自己嘗試計算。';
+    } else if (selectedMode === 'check') {
+      modeInstruction = '【教學模式 - 批改手寫算式】：請逐行核對我圖片中的手寫步驟，標出哪一行開始出現邏輯或計算錯誤、解釋出錯原因，並給予修改建議（暫時不要直接幫我寫出正確答案）。';
+    } else if (selectedMode === 'full') {
+      modeInstruction = '【教學模式 - 標準詳解】：請按照香港 HKDSE 評卷參考（Marking Scheme）的嚴謹格式，用繁體中文列出清晰的逐步解題過程（Step-by-step），並在關鍵轉折處加上簡短思路說明。';
+    } else if (selectedMode === 'similar') {
+      modeInstruction = '【教學模式 - 舉一反三】：請先簡述原題的核心考點，然後為我設計一道「難度相若、數字與情境不同」的同類型練習題，並將新題目的答案與詳解放在回覆的最底部。';
+    }
+
+    const note = extraNote.value.trim() ? `
+【學生補充問題】：${extraNote.value.trim()}` : '';
+    const topicLine = topicInstruction ? `
+${topicInstruction}` : '';
+    const fullText = `你現在是一位專業的香港中學數學科老師。我上傳了一張【${selectedLevel}】的題目圖片。
+
+${modeInstruction}${topicLine}${note}`;
+    promptPreview.textContent = fullText;
+  }
+
+  // 一鍵複製（附舊版瀏覽器兼容備援）
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(promptPreview.textContent);
+      showCopiedSuccess();
+    } catch (err) {
+      const tempTextArea = document.createElement('textarea');
+      tempTextArea.value = promptPreview.textContent;
+      document.body.appendChild(tempTextArea);
+      tempTextArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempTextArea);
+      showCopiedSuccess();
+    }
+  });
+
+  function showCopiedSuccess() {
+    copyBtn.textContent = '✅ 已成功複製！請點下方開啟 Gemini';
+    copyBtn.classList.add('copied');
+    setTimeout(() => {
+      copyBtn.textContent = '📋 一鍵複製上方指令';
+      copyBtn.classList.remove('copied');
+    }, 3000);
+  }
+
+  updatePrompt();
+</script>
+</body>
+</html>
